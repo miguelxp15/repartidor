@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-[#0b0f19] text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GAZIO Repartidores</title>
+
+  <!-- Tailwind CSS v3 Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dark: '#0b0f19',
+              slate: '#111827',
+              orange: '#f97316',
+              emerald: '#10b981'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+
+  <!-- Manifest & Favicon -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0b0f19">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link class="rounded-full" rel="apple-touch-icon" href="icons/icon-192x192.png">
+
+  <style>
+    /* Styling to simulate a premium PWA on desktop using a centered mobile frame */
+    @media (min-width: 640px) {
+      .mobile-frame {
+        max-width: 412px;
+        height: 892px;
+        border: 12px solid #1f2937;
+        border-radius: 40px;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    /* Scrollbars customizing for dark theme */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #4b5563;
+      border-radius: 2px;
+    }
+
+    /* Custom styles for dark mode Leaflet map */
+    .leaflet-tile {
+      filter: brightness(0.4) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) !important;
+    }
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
+    }
+    .leaflet-control-zoom-in, .leaflet-control-zoom-out {
+      background-color: #111827 !important;
+      color: #f3f4f6 !important;
+      border: 1px solid #374151 !important;
+    }
+    .leaflet-control-zoom-in:hover, .leaflet-control-zoom-out:hover {
+      background-color: #1f2937 !important;
+    }
+    .leaflet-bar {
+      border-radius: 8px !important;
+      overflow: hidden;
+    }
+
+    /* Pull sheet transitions */
+    .bottom-sheet {
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Active indicator */
+    .tab-active {
+      border-color: #f97316;
+      color: #f97316;
+    }
+  </style>
+</head>
+<body class="h-full flex items-center justify-center bg-slate-900 overflow-hidden">
+
+  <!-- Mobile Simulator Frame (Centered on desktop, full-screen on mobile) -->
+  <div class="mobile-frame w-full h-full flex flex-col bg-[#0b0f19] relative shadow-2xl">
+
+    <!-- TOP BAR (Simulated Mobile Status bar & Brand Logo) -->
+    <header class="bg-[#0b0f19]/95 border-b border-slate-800/80 px-4 py-3 flex items-center justify-between z-40 shrink-0">
+      <div class="flex items-center space-x-2">
+        <!-- GAZIO Flame Logo in Orange -->
+        <span class="text-orange-500 text-xl font-black tracking-wider flex items-center">
+          <i class="fa-solid fa-fire-flame-simple mr-1.5 animate-pulse text-orange-500"></i>
+          GAZIO
+        </span>
+        <span class="bg-slate-800 text-slate-400 text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-widest border border-slate-700">Repartos</span>
+      </div>
+
+      <!-- Network / Driver status badge -->
+      <div class="flex items-center space-x-2">
+        <span id="connection-status" class="flex h-2.5 w-2.5 relative">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+        </span>
+        <span class="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Online</span>
+      </div>
+    </header>
+
+    <!-- CONTENT WRAPPER -->
+    <div class="flex-1 relative overflow-hidden flex flex-col">
+
+      <!-- PERSISTENT MAP BACKGROUND -->
+      <div id="map" class="absolute inset-0 w-full h-full z-0"></div>
+
+      <!-- MAP FLOATING ACTIONS (Compass/Center button, etc) -->
+      <div class="absolute top-4 right-4 flex flex-col space-y-2 z-10">
+        <button id="recenter-btn" class="w-10 h-10 bg-slate-900/90 hover:bg-slate-800 text-slate-100 rounded-full flex items-center justify-center shadow-lg border border-slate-850 backdrop-blur-md active:scale-95 transition-transform" title="Mi Ubicación">
+          <i class="fa-solid fa-location-crosshairs text-orange-500 text-lg"></i>
+        </button>
+        <button id="refresh-route-btn" class="w-10 h-10 bg-slate-900/90 hover:bg-slate-800 text-slate-100 rounded-full flex items-center justify-center shadow-lg border border-slate-850 backdrop-blur-md active:scale-95 transition-transform" title="Actualizar Ruta">
+          <i class="fa-solid fa-arrows-rotate text-emerald-400 text-lg"></i>
+        </button>
+      </div>
+
+      <!-- CURRENT ROUTE OVERLAY BANNER -->
+      <div id="active-route-banner" class="absolute top-4 left-4 right-16 bg-slate-900/95 border border-slate-800 rounded-xl p-3 z-10 shadow-xl backdrop-blur-md hidden transition-all duration-300 transform -translate-y-2 opacity-0">
+        <div class="flex items-center space-x-2">
+          <div class="bg-orange-500/10 p-2 rounded-lg text-orange-500">
+            <i class="fa-solid fa-truck-fast text-lg"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-xs text-slate-400 font-semibold tracking-wide uppercase">Ruta Activa en Curso</p>
+            <p id="active-route-client" class="text-sm font-bold text-slate-100 truncate">Sincronizando...</p>
+          </div>
+          <div class="text-right">
+            <span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold">En Ruta</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- FLOATING QUICK ACTIONS BAR (Direct access to Call / WhatsApp / GPS) -->
+      <div id="quick-actions-bar" class="absolute bottom-[380px] right-4 flex flex-col space-y-3 z-10 transition-all duration-300">
+        <a id="action-call" href="#" class="w-12 h-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full flex items-center justify-center shadow-2xl active:scale-95 transition-transform border-2 border-slate-900" title="Llamar Cliente">
+          <i class="fa-solid fa-phone text-lg"></i>
+        </a>
+        <a id="action-whatsapp" href="#" target="_blank" class="w-12 h-12 bg-green-500 hover:bg-green-400 text-white rounded-full flex items-center justify-center shadow-2xl active:scale-95 transition-transform border-2 border-slate-900" title="WhatsApp Cliente">
+          <i class="fa-brands fa-whatsapp text-2xl"></i>
+        </a>
+        <a id="action-gps" href="#" target="_blank" class="w-12 h-12 bg-blue-600 hover:bg-blue-500 text-white rounded-full flex items-center justify-center shadow-2xl active:scale-95 transition-transform border-2 border-slate-900" title="Navegación GPS">
+          <i class="fa-solid fa-diamond-turn-right text-xl"></i>
+        </a>
+      </div>
+
+      <!-- DRAGGABLE / SLIDING BOTTOM SHEET FOR "MIS PEDIDOS" -->
+      <div id="bottom-sheet" class="bottom-sheet absolute bottom-0 left-0 right-0 h-[360px] bg-slate-900/98 backdrop-blur-md border-t border-slate-800 rounded-t-3xl shadow-2xl flex flex-col z-20 overflow-hidden">
+
+        <!-- Sheet Handle/Header (Indicates draggable/interactive capability) -->
+        <div class="w-full py-3 flex flex-col items-center cursor-pointer select-none shrink-0 border-b border-slate-800" id="sheet-header">
+          <div class="w-12 h-1 bg-slate-750 rounded-full mb-2"></div>
+          <h2 class="text-sm font-bold tracking-wider text-slate-300 uppercase flex items-center justify-center">
+            <i class="fa-solid fa-list-check mr-2 text-orange-500"></i>
+            Mis Pedidos del Día
+          </h2>
+        </div>
+
+        <!-- STATE TABS (Pendientes | En ruta | Entregados) -->
+        <nav class="flex border-b border-slate-800 text-center text-sm font-bold shrink-0 bg-slate-950/40">
+          <button id="tab-pendientes" class="flex-1 py-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors flex flex-col items-center relative">
+            <span class="flex items-center space-x-1">
+              <i class="fa-solid fa-clock"></i>
+              <span>Pendientes</span>
+            </span>
+            <span id="badge-pendientes" class="absolute top-1.5 right-4 bg-orange-500/20 text-orange-500 border border-orange-500/30 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">0</span>
+          </button>
+          <button id="tab-enruta" class="flex-1 py-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors flex flex-col items-center relative">
+            <span class="flex items-center space-x-1">
+              <i class="fa-solid fa-truck-ramp-box"></i>
+              <span>En Ruta</span>
+            </span>
+            <span id="badge-enruta" class="absolute top-1.5 right-4 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">0</span>
+          </button>
+          <button id="tab-entregados" class="flex-1 py-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors flex flex-col items-center relative">
+            <span class="flex items-center space-x-1">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>Entregados</span>
+            </span>
+            <span id="badge-entregados" class="absolute top-1.5 right-4 bg-slate-700 text-slate-400 border border-slate-600 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">0</span>
+          </button>
+        </nav>
+
+        <!-- ORDER CARDS CONTAINER (Scrollable Area) -->
+        <div id="orders-list-container" class="flex-1 overflow-y-auto p-4 space-y-3 bg-[#0b0f19]/80">
+          <!-- Dynamically populated by app.js -->
+          <div class="flex flex-col items-center justify-center h-full py-10 text-slate-500">
+            <i class="fa-solid fa-spinner animate-spin text-3xl mb-3 text-orange-500"></i>
+            <p class="text-sm">Cargando pedidos de GAZIO...</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- MODAL DE CONFIRMACIÓN DE ENTREGA / COBRO (STARTS HIDDEN) -->
+    <div id="delivery-modal" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+      <div class="bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 p-6 shadow-2xl transform translate-y-full transition-transform duration-300 overflow-y-auto max-h-[90%]">
+
+        <!-- Header -->
+        <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+          <div class="flex items-center space-x-2">
+            <div class="bg-emerald-500/10 p-2 rounded-lg text-emerald-400">
+              <i class="fa-solid fa-circle-check text-xl"></i>
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-slate-100">Confirmar Entrega</h3>
+              <p class="text-xs text-slate-400">Cierre y cobranza de pedido</p>
+            </div>
+          </div>
+          <button id="close-modal-btn" class="text-slate-400 hover:text-slate-200 p-1">
+            <i class="fa-solid fa-xmark text-xl"></i>
+          </button>
+        </div>
+
+        <form id="delivery-form" class="mt-4 space-y-4">
+          <!-- Payment Info Summary Card -->
+          <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+            <div class="flex justify-between items-center text-sm">
+              <span class="text-slate-400">Monto Total a Cobrar:</span>
+              <span id="modal-payment-amount" class="text-xl font-black text-emerald-400">S/ 0.00</span>
+            </div>
+            <div class="flex justify-between items-center text-xs text-slate-400">
+              <span>Método solicitado:</span>
+              <span id="modal-payment-method-badge" class="bg-slate-800 text-slate-300 font-bold px-2 py-0.5 rounded uppercase">Efectivo</span>
+            </div>
+          </div>
+
+          <!-- Real Payment Method Used Dropdown -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Método de Pago Realizado</label>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="payment-option cursor-pointer bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex flex-col items-center justify-center text-center transition-all">
+                <input type="radio" name="payment_method" value="Efectivo" checked class="hidden">
+                <i class="fa-solid fa-money-bill-wave text-emerald-400 text-lg mb-1"></i>
+                <span class="text-[11px] font-bold">Efectivo</span>
+              </label>
+              <label class="payment-option cursor-pointer bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex flex-col items-center justify-center text-center transition-all">
+                <input type="radio" name="payment_method" value="Yape/Plin" class="hidden">
+                <i class="fa-solid fa-mobile-screen-button text-purple-400 text-lg mb-1"></i>
+                <span class="text-[11px] font-bold">Yape/Plin</span>
+              </label>
+              <label class="payment-option cursor-pointer bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex flex-col items-center justify-center text-center transition-all">
+                <input type="radio" name="payment_method" value="Tarjeta" class="hidden">
+                <i class="fa-solid fa-credit-card text-blue-400 text-lg mb-1"></i>
+                <span class="text-[11px] font-bold">Tarjeta</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Customer Service Star Rating -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Calificación del Servicio</label>
+            <div class="flex items-center justify-center space-x-3 bg-slate-950 py-3 rounded-xl border border-slate-800">
+              <input type="hidden" name="rating" id="rating-value" value="5">
+              <button type="button" class="star-btn text-2xl text-amber-400 focus:outline-none" data-val="1"><i class="fa-solid fa-star"></i></button>
+              <button type="button" class="star-btn text-2xl text-amber-400 focus:outline-none" data-val="2"><i class="fa-solid fa-star"></i></button>
+              <button type="button" class="star-btn text-2xl text-amber-400 focus:outline-none" data-val="3"><i class="fa-solid fa-star"></i></button>
+              <button type="button" class="star-btn text-2xl text-amber-400 focus:outline-none" data-val="4"><i class="fa-solid fa-star"></i></button>
+              <button type="button" class="star-btn text-2xl text-amber-400 focus:outline-none" data-val="5"><i class="fa-solid fa-star"></i></button>
+            </div>
+          </div>
+
+          <!-- Driver Notes -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400" for="driver-notes">Notas / Observaciones</label>
+            <textarea id="driver-notes" name="notes" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-orange-500 placeholder-slate-600" placeholder="Ej. Entregado sin contratiempos, portón negro..."></textarea>
+          </div>
+
+          <!-- Actions -->
+          <div class="pt-2 grid grid-cols-2 gap-3">
+            <button type="button" id="cancel-delivery-btn" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl transition-all text-sm">
+              Cancelar
+            </button>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition-all text-sm flex items-center justify-center">
+              <i class="fa-solid fa-circle-check mr-2"></i> Confirmar
+            </button>
+          </div>
+        </form>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Leaflet Map JS and Core Logic script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+  <script>
+    // Register PWA Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('Service Worker registrado correctamente', reg))
+          .catch(err => console.warn('Service Worker falló al registrarse', err));
+      });
+    }
+  </script>
+</body>
+</html>
